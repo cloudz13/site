@@ -31,6 +31,64 @@
 <h1>Notes</h1>
 <!-- ENTRIES: newest first; insert new <section class="entry"> right below this line -->
 <section class="entry">
+<h2>Plan: one CLI for the DR scripts (<code>oradr</code>)</h2>
+<p class="when">2027-01-02 18:04 &middot; proposal, nothing built yet</p>
+
+<p><b>Recommendation: a new project in its own private repo, not inside myskills.</b> It gets installed on client servers, so it needs its own versions, releases and tests. myskills holds tools that run from the laptop. The Oracle skill would then call <code>oradr</code> and drop its own copy of the scripts.</p>
+
+<h3>What exists today</h3>
+<ul>
+<li>28 shell scripts, one <code>config.ini</code>, 5 init files, a profile and a cron list. The production and DR folders are the same except for 2 files; the DR side has older or different copies of the export and report-email scripts.</li>
+<li>The design is sound: one config file, the server finds its own role, and the clone scripts can restart from any step. The CLI should keep all three.</li>
+<li>Weak points: lock, log and email code is repeated in each script, some failures end as "success", cron is edited by hand, and there is no version number on a server.</li>
+</ul>
+
+<h3>Commands</h3>
+<div class="tbl"><table>
+<tr><th>Command</th><th>Replaces</th><th>Runs on</th></tr>
+<tr><td><code>oradr init</code></td><td>hand-editing config.ini, init files and profile; asks questions and detects SIDs, homes, volume groups</td><td>both</td></tr>
+<tr><td><code>oradr check</code></td><td>precheck; adds SSH between servers, free space, sudo, mail</td><td>both</td></tr>
+<tr><td><code>oradr cron install | show | pause JOB</code></td><td>cron.txt; only touches its own block in the crontab</td><td>both</td></tr>
+<tr><td><code>oradr status</code></td><td>new: last run, result and duration of every job, on one screen</td><td>both</td></tr>
+<tr><td><code>oradr arch sync | apply | clean | gap</code></td><td>arch_sync, recover_arch, arch_clean, find_arch_gaps, dr_applied_seq</td><td>by role</td></tr>
+<tr><td><code>oradr backup run | sync | verify</code></td><td>run_rman, backup_sync; verify is new</td><td>both</td></tr>
+<tr><td><code>oradr export run | send</code></td><td>data_pump</td><td>production</td></tr>
+<tr><td><code>oradr clone refresh | remove | usage | watch NAME</code></td><td>snapdb, snapuat, monitor_snap, snapusage; <code>--from-step</code> stays</td><td>DR</td></tr>
+<tr><td><code>oradr report [--email]</code>, <code>oradr alert</code></td><td>dr_report, dr_report_email, dr_alert, repo_time_diff, tbs</td><td>by role</td></tr>
+<tr><td><code>oradr stats</code>, <code>heartbeat</code>, <code>purge</code></td><td>stats_gather, dictionary_stats, current_time, adr_purge</td><td>by role</td></tr>
+<tr><td><code>oradr tail alert | trace | listener</code>, <code>watch DIR</code></td><td>ora_tail, channel_speed, trace_sync, check_arch_copy</td><td>both</td></tr>
+<tr><td><code>oradr upgrade</code>, <code>rollback</code>, <code>version</code></td><td>new</td><td>both</td></tr>
+</table></div>
+
+<h3>How it is built</h3>
+<ul>
+<li><b>Python, standard library only.</b> The servers run Linux 7.9 with no Python, so the install file carries its own. One file to copy, no internet needed, same file for Linux 7, 8 and 9.</li>
+<li><b>One job runner</b> for every job: lock, log, time limit, real exit code, alert on failure, and a saved result that <code>status</code> and the monitoring agent can read.</li>
+<li><b>Safe by default:</b> <code>--dry-run</code> on everything that deletes or rebuilds, and a refusal to run on the wrong server role.</li>
+<li><b>Passwords</b> in a file only oracle can read, never on a command line.</li>
+<li><b>Logs</b> cleaned up automatically; today they only grow.</li>
+<li>It reads the current <code>config.ini</code> as it is, so existing servers can move without retyping.</li>
+</ul>
+
+<h3>New server, start to finish</h3>
+<pre>copy oradr file to the server
+./oradr install
+oradr init
+oradr check
+oradr cron install
+oradr status</pre>
+
+<h3>Order of work</h3>
+<ol>
+<li>Core (config, runner, logs, alerts) plus the read-only commands: check, status, gap, report, alert, tail. Safe to run beside the old scripts.</li>
+<li>Archive sync, apply and clean, heartbeat, stats, purge.</li>
+<li>Backup with verify, and export.</li>
+<li>Clones (snapshot and UAT).</li>
+<li>init, cron, install, upgrade. Then move one DR server first, production last, one job at a time, keeping the old scripts until each job has run clean for a week.</li>
+</ol>
+<p>Installing the database itself stays outside this tool.</p>
+</section>
+<section class="entry">
 <h2>Interview playbook: presenting my ops toolkit as projects</h2>
 <p class="when">2026-12-21 18:25 &middot; how to tell it, project by project</p>
 
